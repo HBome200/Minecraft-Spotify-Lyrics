@@ -34,6 +34,7 @@ public final class WindowsMediaSession implements AutoCloseable {
     private MemorySegment manager = MemorySegment.NULL;
     private MemorySegment session = MemorySegment.NULL;
 
+
     private WindowsMediaSession() throws Throwable {
         ownerThread = Thread.currentThread();
         arena = Arena.ofShared();
@@ -100,7 +101,6 @@ public final class WindowsMediaSession implements AutoCloseable {
         MemorySegment timeline = getTimeline();
 
         try {
-            MemorySegment segment = getThumbnailStream();
             long positionTicks = readInt64Getter(timeline, 10, "Position");
             long updatedTicks = readInt64Getter(timeline, 11, "LastUpdatedTime");
             long startTicks = readInt64Getter(timeline, 6, "StartTime");
@@ -144,6 +144,90 @@ public final class WindowsMediaSession implements AutoCloseable {
         } finally { releaseComObject(timeline); }
     }
 
+    private MemorySegment getActivationFactory(
+            String className, String iidValue
+    ) throws Throwable {
+        try (Arena data = Arena.ofConfined()) {
+            MemorySegment utf16 =
+                    data.allocateFrom(className, StandardCharsets.UTF_16LE);
+
+            MemorySegment hstringOut = data.allocate(ValueLayout.ADDRESS);
+
+            int hr = (int) createString.invokeExact(
+                    utf16, className.length(), hstringOut
+            );
+
+            if (hr < 0) throw hresult("WindowsCreateString", hr);
+
+            MemorySegment hstring =
+                    hstringOut.get(ValueLayout.ADDRESS, 0);
+
+            try {
+                MemorySegment iid =
+                        writeGuid(data, UUID.fromString(iidValue));
+
+                MemorySegment out = data.allocate(ValueLayout.ADDRESS);
+
+                hr = (int) getFactory.invokeExact(hstring, iid, out);
+
+                if (hr < 0) throw hresult("RoGetActivationFactory", hr);
+
+                MemorySegment result = out.get(ValueLayout.ADDRESS, 0);
+                requirePointer(result, "activation factory");
+
+                return result;
+            } finally {
+                deleteString.invokeExact(hstring);
+            }
+        }
+    }
+    private int awaitAsyncUInt32(MemorySegment operation)
+            throws Throwable {
+
+        MemorySegment asyncInfo = queryInterface(
+                operation, UUID.fromString(ASYNC_INFO_IID)
+        );
+
+        try {
+            long deadline = System.nanoTime() + 10_000_000_000L;
+            int status;
+
+            do {
+                status = readInt32Getter(
+                        asyncInfo, 7, "IAsyncInfo.Status"
+                );
+
+                if (status == 0) Thread.sleep(50);
+
+            } while (status == 0 && System.nanoTime() < deadline);
+
+            if (status != 1) {
+                throw new IllegalStateException(
+                        "DataReader.LoadAsync failed; status=" + status
+                );
+            }
+        } finally {
+            releaseComObject(asyncInfo);
+        }
+
+        MethodHandle getResults = comMethod(
+                operation, 8,
+                FunctionDescriptor.of(
+                        ValueLayout.JAVA_INT,
+                        ValueLayout.ADDRESS,
+                        ValueLayout.ADDRESS
+                )
+        );
+
+        MemorySegment out = arena.allocate(ValueLayout.JAVA_INT);
+
+        int hr = (int) getResults.invokeExact(operation, out);
+
+        if (hr < 0) throw hresult("LoadAsync.GetResults", hr);
+
+        return out.get(ValueLayout.JAVA_INT, 0);
+    }
+
     public MemorySegment getThumbnailReference() throws Throwable {
         checkUsable();
 
@@ -173,7 +257,7 @@ public final class WindowsMediaSession implements AutoCloseable {
         }
 
     }
-    public byte[] getArtBytes() throws Throwable {
+    public byte[] gitytes() throws Throwable {
         checkUsable();
 
         MemorySegment stream = getThumbnailStream();
@@ -318,7 +402,7 @@ public final class WindowsMediaSession implements AutoCloseable {
     }
     private MemorySegment openThumbnailStream(MemorySegment thumbnail) throws Throwable {
 
-        MemorySegment operation = callObjectGetter(thumbnail, 6, "OpenReadAsync");
+        MemorySegment operation = callObjectGetter(thumbnail, 13, "OpenReadAsync");
 
         try {
             MemorySegment stream = (MemorySegment) awaitAsyncResult(operation);
@@ -331,6 +415,7 @@ public final class WindowsMediaSession implements AutoCloseable {
         }
     }
     private String saveArtwork(byte[] imageBytes) throws IOException {
+
         Path artwork = Path.of(
                 System.getProperty("java.io.tmpdir"),
                 "spotify-lyrics-artwork.jpg"
