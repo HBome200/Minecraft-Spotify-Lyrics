@@ -10,6 +10,7 @@ public final class WindowsMusicManager extends MusicManager
     private volatile long duration;
     private volatile long position;
     private volatile boolean playing;
+    public volatile String artURL = "";
 
     private volatile boolean running = true;
     private final Thread worker;
@@ -121,7 +122,6 @@ public final class WindowsMusicManager extends MusicManager
     public boolean isPlaying() {
         return playing;
     }
-
     @Override
     public void close() {
         running = false;

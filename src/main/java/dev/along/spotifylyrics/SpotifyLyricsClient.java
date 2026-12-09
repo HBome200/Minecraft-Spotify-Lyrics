@@ -1,5 +1,9 @@
 package dev.along.spotifylyrics;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.along.spotifylyrics.frontend.screen.LyricsEditorScreen;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
 import dev.along.spotifylyrics.backend.*;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -8,12 +12,15 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.freedesktop.dbus.connections.impl.DBusConnection;
 import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder;
 import org.freedesktop.dbus.exceptions.DBusException;
 import org.freedesktop.dbus.interfaces.DBus;
 
+import java.awt.*;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.util.List;
@@ -31,8 +38,10 @@ public class SpotifyLyricsClient implements ClientModInitializer {
     private static LyricsManager lyricsManager;
     private static List<LyricsLine> lyrics;
     private static String currentTrack = "";
-    String osName;
-
+    public static final String MOD_ID = "spotify-lyrics";
+    private String osName;
+    private static int currentIndex;
+    private static KeyMapping openEditorKey;
     @Override
     public void onInitializeClient() {
         try {
@@ -50,7 +59,6 @@ public class SpotifyLyricsClient implements ClientModInitializer {
             }
 
             lyricsManager = new LyricsManager();
-            lyricsManager = new LyricsManager();
         } catch (DBusException e) {
             System.err.println("Spotify lyrics, could not connect via DBus to Spotify");
             spotifyManager = null;
@@ -63,11 +71,17 @@ public class SpotifyLyricsClient implements ClientModInitializer {
         HudElementRegistry.attachElementAfter(
                 VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(
-                        SpotifyLyrics.MOD_ID,
-                        "lyrics"
+                        SpotifyLyricsClient.MOD_ID,
+                        "spotifylyrics"
                 ),
                 SpotifyLyricsClient::renderLyrics
         );
+        openEditorKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "Lyrics Editor HUD",
+                InputConstants.Type.KEYSYM,
+                265,
+                KeyMapping.Category.MISC
+        ));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
 
             if(osName.contains("nix")) {
@@ -90,7 +104,8 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                     }
                 }
             }
-
+            while (openEditorKey.consumeClick()) {
+                client.setScreenAndShow((Screen)new LyricsEditorScreen((Component)Component.literal("Lyrics HUD Editor")));            }
             String artist;
             String title;
             try {
@@ -147,7 +162,7 @@ public class SpotifyLyricsClient implements ClientModInitializer {
 
             long position = spotifyManager.getPosition();
 
-            int currentIndex =
+            currentIndex =
                     lyricsManager.getCurrentLineIndex(lyrics, position);
 
             if (currentIndex == -1) {
@@ -183,7 +198,7 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                 );
             }
         })
-    ;}
+        ;}
     private static void renderLyrics(
             GuiGraphicsExtractor graphics,
             DeltaTracker deltaTracker
@@ -239,9 +254,36 @@ public class SpotifyLyricsClient implements ClientModInitializer {
         currentLyric = current;
         nextLyric = next;
     }
+    public static String getPreviousLyric() {
+        String previous =
+                currentIndex > 0
+                        ? lyrics.get(currentIndex - 1).getText()
+                        : "";
+        return previous;
+    }
+    public static String getCurrentLyric() {
+        String current =
+                currentIndex < lyrics.size()
+                        ? lyrics.get(currentIndex).getText()
+                        : "";
+
+        return current;
+    }
+    public static String getNextLyric() {
+        String next =
+                currentIndex < lyrics.size() - 1
+                        ? lyrics.get(currentIndex + 1).getText()
+                        : "";
+
+        return next;
+    }
 
     public static void setCurrentLyric(String lyric) {
         currentLyric = lyric;
+    }
+
+    public static void removeLyrics() {
+        clearLyrics();
     }
 
     public static void clearLyrics() {

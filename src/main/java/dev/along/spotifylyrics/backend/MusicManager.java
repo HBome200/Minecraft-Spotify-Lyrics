@@ -7,4 +7,5 @@ public abstract class MusicManager { //I changed it to abstract class, u cannot 
     public abstract long getDuration();
     public abstract long getPosition();
     public abstract boolean isPlaying();
+    //public abstract String getArtURL();
 }

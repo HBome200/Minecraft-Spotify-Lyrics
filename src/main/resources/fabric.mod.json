@@ -1,34 +1,30 @@
 {
-	"schemaVersion": 1,
-	"id": "spotify-lyrics",
-	"version": "${version}",
-	"name": "Spotify Lyrics",
-	"icon": "mod_icon.png",
-	"description": "Minecraft Spotify Lyrics is a client-side Fabric mod that brings synchronized Spotify lyrics directly into Minecraft. It automatically detects the currently playing song, fetches synchronized lyrics, and displays the previous, current, and upcoming lines in the Minecraft HUD as the song plays. The mod currently supports Linux only and uses D-Bus to communicate with Spotify.",
-	"authors": [
-		"HBome200"
-	],
-	"contact": {
-		"homepage": "https://fabricmc.net/",
-		"sources": "https://github.com/FabricMC/fabric-example-mod"
-	},
-	"license": "CC0-1.0",
-	"environment": "*",
-	"entrypoints": {
-		"main": [
-			"dev.along.spotifylyrics.SpotifyLyrics"
-		],
-		"client": [
-			"dev.along.spotifylyrics.SpotifyLyricsClient"
-		]
-	},
-	"mixins": [
-		"spotify-lyrics.mixins.json"
-	],
-	"depends": {
-		"fabricloader": ">=0.19.3",
-		"minecraft": "~26.2",
-		"java": ">=25",
-		"fabric-api": "*"
-	}
+  "schemaVersion": 1,
+  "id": "spotify-lyrics",
+  "version": "1.2.1",
+  "name": "Spotify Lyrics",
+  "description": "Minecraft Spotify Lyrics is a client-side Fabric mod that brings synchronized Spotify lyrics directly into Minecraft.\nYou can press your up key to bring up the customizable menu.",
+
+
+  "authors": [
+    "HBome200"
+  ],
+  "contact": {
+    "homepage": "https://modrinth.com/mod/spotify-lyrics",
+    "sources": "https://github.com/HBome200/Minecraft-Spotify-Lyrics"
+  },
+  "license": "MIT",
+  "icon": "assets/spotify-lyrics/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "client": [
+      "dev.along.spotifylyrics.SpotifyLyricsClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": ">=26.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
 }

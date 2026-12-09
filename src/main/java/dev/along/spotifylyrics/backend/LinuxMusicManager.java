@@ -34,11 +34,13 @@ public class LinuxMusicManager extends MusicManager {
         String title = (String) metadata.get("xesam:title");
         String album = (String) metadata.get("xesam:album");
         long duration = ((UInt64) metadata.get("mpris:length")).longValue() / 1_000_000;
+        String artURL = (String) metadata.get("mpris:artUrl");
 
         System.out.println("Artist: " + artist);
         System.out.println("Title: " + title);
         System.out.println("Album: " + album);
         System.out.println("Duration: " + duration);
+        System.out.println("Art URL: " + artURL);
 
 
         this.lyricsManager = new LyricsManager();
@@ -116,4 +118,7 @@ public class LinuxMusicManager extends MusicManager {
     public long getDuration() {
         return ((UInt64) getMetadata().get("mpris:length")).longValue() / 1_000_000;
     }
+    public String getArtURL() {return (String) getMetadata().get("mspris:artUrl");}
+
+
 }

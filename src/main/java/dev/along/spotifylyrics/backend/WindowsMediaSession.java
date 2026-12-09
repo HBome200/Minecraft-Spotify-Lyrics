@@ -1,8 +1,11 @@
 package dev.along.spotifylyrics.backend;
 
+import java.io.IOException;
 import java.lang.foreign.*;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.time.Instant;
 
@@ -97,6 +100,7 @@ public final class WindowsMediaSession implements AutoCloseable {
         MemorySegment timeline = getTimeline();
 
         try {
+            MemorySegment segment = getThumbnailStream();
             long positionTicks = readInt64Getter(timeline, 10, "Position");
             long updatedTicks = readInt64Getter(timeline, 11, "LastUpdatedTime");
             long startTicks = readInt64Getter(timeline, 6, "StartTime");
@@ -138,6 +142,74 @@ public final class WindowsMediaSession implements AutoCloseable {
             long end = readInt64Getter(timeline, 7, "EndTime");
             return Math.max(0L, (end - start) / 10_000L);
         } finally { releaseComObject(timeline); }
+    }
+
+    public MemorySegment getThumbnailReference() throws Throwable {
+        checkUsable();
+
+        if (session.address() == 0) {
+            return MemorySegment.NULL;
+        }
+
+        MemorySegment operation =
+                callObjectGetter(session, 7, "TryGetMediaPropertiesAsync");
+
+        MemorySegment properties = MemorySegment.NULL;
+
+        try {
+            properties = (MemorySegment) awaitAsyncResult(operation);
+            requirePointer(properties, "media properties");
+
+            return callObjectGetterAllowNull(
+                    properties, 15, "Thumbnail"
+            );
+
+        } finally {
+            if (properties.address() != 0) {
+                releaseComObject(properties);
+            }
+
+            releaseComObject(operation);
+        }
+
+    }
+    public MemorySegment getThumbnailStream() throws Throwable {
+        MemorySegment thumbnail = getThumbnailReference();
+
+        if (thumbnail.address() == 0) {
+            return MemorySegment.NULL;
+        }
+
+        try {
+            return openThumbnailStream(thumbnail);
+        } finally {
+            releaseComObject(thumbnail);
+            System.out.println(thumbnail);
+        }
+    }
+    private MemorySegment openThumbnailStream(MemorySegment thumbnail) throws Throwable {
+
+        MemorySegment operation = callObjectGetter(thumbnail, 6, "OpenReadAsync");
+
+        try {
+            MemorySegment stream = (MemorySegment) awaitAsyncResult(operation);
+
+            requirePointer(stream, "thumbnail stream");
+            return stream;
+
+        } finally {
+            releaseComObject(operation);
+        }
+    }
+    private String saveArtwork(byte[] imageBytes) throws IOException {
+        Path artwork = Path.of(
+                System.getProperty("java.io.tmpdir"),
+                "spotify-lyrics-artwork.jpg"
+        );
+
+        Files.write(artwork, imageBytes);
+
+        return artwork.toUri().toString();
     }
 
     public boolean isPlaying() throws Throwable {
