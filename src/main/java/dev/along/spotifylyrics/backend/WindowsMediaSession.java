@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
-import java.time.Instant;
 
 /**
  * Minimal Windows GSMTC reader using Java 25 Panama FFM, without JNA or a helper process.
@@ -33,7 +32,16 @@ public final class WindowsMediaSession implements AutoCloseable {
     private MemorySegment factory = MemorySegment.NULL;
     private MemorySegment manager = MemorySegment.NULL;
     private MemorySegment session = MemorySegment.NULL;
+    private static final String INPUT_STREAM_IID =
+            "905a0fea-bc53-11df-8c49-001e4fc686da";
 
+    private static final String DATA_READER_FACTORY_IID =
+            "d7527847-57da-4e15-914c-06806699a098";
+
+    private static final String DATA_READER_CLASS =
+            "Windows.Storage.Streams.DataReader";
+
+    private static final int MAX_ARTWORK_BYTES = 16 * 1024 * 1024;
 
     private WindowsMediaSession() throws Throwable {
         ownerThread = Thread.currentThread();
