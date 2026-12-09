@@ -173,6 +173,135 @@ public final class WindowsMediaSession implements AutoCloseable {
         }
 
     }
+    public byte[] getArtBytes() throws Throwable {
+        checkUsable();
+
+        MemorySegment stream = getThumbnailStream();
+
+        if (stream.address() == 0) {
+            return null;
+        }
+
+        MemorySegment inputStream = MemorySegment.NULL;
+        MemorySegment factory = MemorySegment.NULL;
+        MemorySegment reader = MemorySegment.NULL;
+        MemorySegment operation = MemorySegment.NULL;
+
+        try {
+            // Get the stream size.
+            long size = readInt64Getter(stream, 13, "Thumbnail Size");
+
+            if (size <= 0 || size > MAX_ARTWORK_BYTES) {
+                return null;
+            }
+
+            int byteCount = Math.toIntExact(size);
+
+            // Query the IInputStream interface.
+            inputStream = queryInterface(
+                    stream, UUID.fromString(INPUT_STREAM_IID)
+            );
+
+            // Obtain the DataReader factory.
+            factory = getActivationFactory(
+                    DATA_READER_CLASS, DATA_READER_FACTORY_IID
+            );
+
+            // Create a DataReader for the input stream.
+            MethodHandle createReader = comMethod(
+                    factory, 6,
+                    FunctionDescriptor.of(
+                            ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS,
+                            ValueLayout.ADDRESS,
+                            ValueLayout.ADDRESS
+                    )
+            );
+
+            MemorySegment readerOut = arena.allocate(ValueLayout.ADDRESS);
+
+            int hr = (int) createReader.invokeExact(
+                    factory, inputStream, readerOut
+            );
+
+            if (hr < 0) throw hresult("CreateDataReader", hr);
+
+            reader = readerOut.get(ValueLayout.ADDRESS, 0);
+            requirePointer(reader, "DataReader");
+
+            // Load the requested number of bytes.
+            MethodHandle loadAsync = comMethod(
+                    reader, 29,
+                    FunctionDescriptor.of(
+                            ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS,
+                            ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS
+                    )
+            );
+
+            MemorySegment operationOut = arena.allocate(ValueLayout.ADDRESS);
+
+            hr = (int) loadAsync.invokeExact(
+                    reader, byteCount, operationOut
+            );
+
+            if (hr < 0) throw hresult("DataReader.LoadAsync", hr);
+
+            operation = operationOut.get(ValueLayout.ADDRESS, 0);
+            requirePointer(operation, "LoadAsync operation");
+
+            int loaded = awaitAsyncUInt32(operation);
+
+            if (loaded <= 0) {
+                return null;
+            }
+
+            // Read the loaded bytes into native memory.
+            MemorySegment nativeBytes = arena.allocate(loaded);
+
+            MethodHandle readBytes = comMethod(
+                    reader, 14,
+                    FunctionDescriptor.of(
+                            ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS,
+                            ValueLayout.JAVA_INT,
+                            ValueLayout.ADDRESS
+                    )
+            );
+
+            hr = (int) readBytes.invokeExact(
+                    reader, loaded, nativeBytes
+            );
+
+            if (hr < 0) throw hresult("DataReader.ReadBytes", hr);
+
+            // Copy into an ordinary Java byte[].
+            return nativeBytes.toArray(ValueLayout.JAVA_BYTE);
+
+        } finally {
+            releaseComObject(operation);
+            releaseComObject(reader);
+            releaseComObject(factory);
+            releaseComObject(inputStream);
+            releaseComObject(stream);
+        }
+    }
+    public long getThumbnailSize() throws Throwable {
+        checkUsable();
+
+        MemorySegment stream = getThumbnailStream();
+
+        if (stream.address() == 0) {
+            return 0;
+        }
+
+        try {
+            return readInt64Getter(stream, 13, "Thumbnail stream Size");
+        } finally {
+            releaseComObject(stream);
+        }
+    }
     public MemorySegment getThumbnailStream() throws Throwable {
         MemorySegment thumbnail = getThumbnailReference();
 
