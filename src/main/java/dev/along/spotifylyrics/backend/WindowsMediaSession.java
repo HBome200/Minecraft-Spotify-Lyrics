@@ -257,7 +257,7 @@ public final class WindowsMediaSession implements AutoCloseable {
         }
 
     }
-    public byte[] gitytes() throws Throwable {
+    public byte[] getArtBytes() throws Throwable {
         checkUsable();
 
         MemorySegment stream = getThumbnailStream();
