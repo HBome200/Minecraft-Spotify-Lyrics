@@ -33,13 +33,16 @@ public final class WindowsMediaSession implements AutoCloseable {
     private MemorySegment manager = MemorySegment.NULL;
     private MemorySegment session = MemorySegment.NULL;
     private static final String INPUT_STREAM_IID =
-            "905a0fea-bc53-11df-8c49-001e4fc686da";
+            "905a0fe2-bc53-11df-8c49-001e4fc686da";
 
     private static final String DATA_READER_FACTORY_IID =
             "d7527847-57da-4e15-914c-06806699a098";
 
     private static final String DATA_READER_CLASS =
             "Windows.Storage.Streams.DataReader";
+
+    private static final String RANDOM_ACCESS_STREAM_IID =
+            "905a0fe1-bc53-11df-8c49-001e4fc686da";
 
     private static final int MAX_ARTWORK_BYTES = 16 * 1024 * 1024;
 
@@ -146,6 +149,7 @@ public final class WindowsMediaSession implements AutoCloseable {
     public long getDurationMs() throws Throwable {
         MemorySegment timeline = getTimeline();
         try {
+
             long start = readInt64Getter(timeline, 6, "StartTime");
             long end = readInt64Getter(timeline, 7, "EndTime");
             return Math.max(0L, (end - start) / 10_000L);
@@ -281,7 +285,20 @@ public final class WindowsMediaSession implements AutoCloseable {
 
         try {
             // Get the stream size.
-            long size = readInt64Getter(stream, 13, "Thumbnail Size");
+            MemorySegment randomAccessStream = queryInterface(
+                    stream,
+                    UUID.fromString(RANDOM_ACCESS_STREAM_IID)
+            );
+
+            long size;
+
+            try {
+                size = readInt64Getter(
+                        randomAccessStream, 6, "Thumbnail Size"
+                );
+            } finally {
+                releaseComObject(randomAccessStream);
+            }
 
             if (size <= 0 || size > MAX_ARTWORK_BYTES) {
                 return null;
@@ -389,7 +406,7 @@ public final class WindowsMediaSession implements AutoCloseable {
         }
 
         try {
-            return readInt64Getter(stream, 13, "Thumbnail stream Size");
+            return readInt64Getter(stream, 6, "Thumbnail stream Size");
         } finally {
             releaseComObject(stream);
         }
@@ -409,15 +426,15 @@ public final class WindowsMediaSession implements AutoCloseable {
         }
     }
     private MemorySegment openThumbnailStream(MemorySegment thumbnail) throws Throwable {
-
-        MemorySegment operation = callObjectGetter(thumbnail, 13, "OpenReadAsync");
+        MemorySegment operation =
+                callObjectGetter(thumbnail, 6, "OpenReadAsync");
 
         try {
-            MemorySegment stream = (MemorySegment) awaitAsyncResult(operation);
+            MemorySegment stream =
+                    (MemorySegment) awaitAsyncResult(operation);
 
             requirePointer(stream, "thumbnail stream");
             return stream;
-
         } finally {
             releaseComObject(operation);
         }
