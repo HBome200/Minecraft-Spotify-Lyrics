@@ -2,6 +2,7 @@ package dev.along.spotifylyrics.frontend.screen;
 
 import dev.along.spotifylyrics.backend.LinuxMusicManager;
 import dev.along.spotifylyrics.backend.MusicManager;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,12 +15,12 @@ public class LyricsEditorScreen extends Screen {
 
     private boolean isToolboxOpen = false;
 
-    private static boolean isLyricsOpen = true;
-    private static boolean isAlbumArtOpen = false;
-    private static boolean isTrackTitleOpen = false;
-    private static boolean isArtistOpen = false;
-    private static boolean isBackgroundOpen = false;
-    private static boolean isProgressBarOpen = false;
+    public static boolean isLyricsOpen = true;
+    public static boolean isAlbumArtOpen = false;
+    public static boolean isTrackTitleOpen = false;
+    public static boolean isArtistOpen = false;
+    public static boolean isBackgroundOpen = false;
+    public static boolean isProgressBarOpen = false;
 
 
 
@@ -72,7 +73,7 @@ public class LyricsEditorScreen extends Screen {
             String albumArtButtonText = isAlbumArtOpen ? "Remove Album Art" : "Add Album Art";
             Button albumArtButton = Button.builder(Component.literal(albumArtButtonText), button -> {
                 if (this.minecraft != null && this.minecraft.player != null) {
-                    //this.minecraft.player.connection.sendChat("Album Art Button Clicked");
+
                     isAlbumArtOpen = !isAlbumArtOpen;
                     this.clearWidgets();
                     this.init();
@@ -145,7 +146,4 @@ public class LyricsEditorScreen extends Screen {
         return super.getChildAt(x, y);
     }
 
-    private void AddAlbumArt() {
-
-    }
 }

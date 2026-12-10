@@ -5,6 +5,9 @@ import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder;
 import org.freedesktop.dbus.interfaces.Properties;
 import org.freedesktop.dbus.types.UInt64;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,13 +37,11 @@ public class LinuxMusicManager extends MusicManager {
         String title = (String) metadata.get("xesam:title");
         String album = (String) metadata.get("xesam:album");
         long duration = ((UInt64) metadata.get("mpris:length")).longValue() / 1_000_000;
-        String artURL = (String) metadata.get("mpris:artUrl");
 
         System.out.println("Artist: " + artist);
         System.out.println("Title: " + title);
         System.out.println("Album: " + album);
         System.out.println("Duration: " + duration);
-        System.out.println("Art URL: " + artURL);
 
 
         this.lyricsManager = new LyricsManager();
@@ -118,7 +119,26 @@ public class LinuxMusicManager extends MusicManager {
     public long getDuration() {
         return ((UInt64) getMetadata().get("mpris:length")).longValue() / 1_000_000;
     }
-    public String getArtURL() {return (String) getMetadata().get("mspris:artUrl");}
 
+    public byte[] getArtBytes() {
+        String artURL = (String) getMetadata().get("mpris:artUrl");
+        System.out.println(artURL);
+
+        System.out.println("getArtBytes URL: " + artURL);
+
+        if (artURL == null || artURL.isBlank()) {
+            System.out.println("Artwork URL is null/blank");
+            return null;
+        }
+
+        try (InputStream input = URI.create(artURL).toURL().openStream()) {
+            byte[] bytes = input.readAllBytes();
+            System.out.println("Artwork bytes read: " + bytes.length);
+            return bytes;
+        } catch (Exception e) {
+            e.printStackTrace();
+            return null;
+        }
+    }
 
 }

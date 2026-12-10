@@ -1,6 +1,7 @@
 package dev.along.spotifylyrics;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import dev.along.spotifylyrics.frontend.screen.HudRenderer;
 import dev.along.spotifylyrics.frontend.screen.LyricsEditorScreen;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
@@ -20,10 +21,10 @@ import org.freedesktop.dbus.connections.impl.DBusConnectionBuilder;
 import org.freedesktop.dbus.exceptions.DBusException;
 import org.freedesktop.dbus.interfaces.DBus;
 
-import java.awt.*;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.util.List;
+
 
 public class SpotifyLyricsClient implements ClientModInitializer {
 
@@ -34,7 +35,7 @@ public class SpotifyLyricsClient implements ClientModInitializer {
     private static final int MARGIN = 15;
     private static final int LINE_SPACING = 18;
     private static LyricsLine currentLine;
-    private static MusicManager spotifyManager;
+    public static MusicManager spotifyManager;
     private static LyricsManager lyricsManager;
     private static List<LyricsLine> lyrics;
     private static String currentTrack = "";
@@ -42,21 +43,27 @@ public class SpotifyLyricsClient implements ClientModInitializer {
     private String osName;
     private static int currentIndex;
     private static KeyMapping openEditorKey;
+    private boolean isLinux() {
+        return osName.contains("linux")
+                || osName.contains("nix")
+                || osName.contains("nux");
+    }
+
     @Override
     public void onInitializeClient() {
         try {
-            osName = System.getProperty("os.name").toLowerCase();
+            osName = System.getProperty("os.name", "").toLowerCase();
 
             if (osName.contains("win")) {
                 spotifyManager = new WindowsMusicManager();
-            } else if (osName.contains("linux") || osName.contains("nix")
-                    || osName.contains("nux") || osName.contains("mac")) {
+            } else if (isLinux()) {
                 spotifyManager = new LinuxMusicManager();
             } else {
                 throw new UnsupportedOperationException(
                         "Unsupported operating system: " + osName
                 );
             }
+
 
             lyricsManager = new LyricsManager();
         } catch (DBusException e) {
@@ -68,6 +75,7 @@ public class SpotifyLyricsClient implements ClientModInitializer {
             spotifyManager = null;
             lyricsManager = new LyricsManager();
         }
+
         HudElementRegistry.attachElementAfter(
                 VanillaHudElements.CHAT,
                 Identifier.fromNamespaceAndPath(
@@ -76,15 +84,12 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                 ),
                 SpotifyLyricsClient::renderLyrics
         );
-        openEditorKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "Lyrics Editor HUD",
-                InputConstants.Type.KEYSYM,
-                265,
-                KeyMapping.Category.MISC
-        ));
+
+        openEditorKey = KeyMappingHelper.registerKeyMapping(createEditorKeyMapping());
+
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
 
-            if(osName.contains("nix")) {
+            if (osName != null && osName.contains("nix")) {
                 boolean isOpen = !(spotifyManager == null);
                 if (!isOpen) {
                     String targetSessionService = "org.mpris.MediaPlayer2.spotify";
@@ -100,25 +105,32 @@ public class SpotifyLyricsClient implements ClientModInitializer {
 
                     } catch (Exception e) {
                         System.err.println("Spotify lyrics, could not connect via DBus to Spotify");
-
                     }
                 }
             }
+
             while (openEditorKey.consumeClick()) {
-                client.setScreenAndShow((Screen)new LyricsEditorScreen((Component)Component.literal("Lyrics HUD Editor")));            }
+                openEditorScreen(client, new LyricsEditorScreen(Component.literal("Lyrics HUD Editor")));
+            }
+
+            if (spotifyManager == null) {
+                return;
+            }
+
             String artist;
             String title;
+
             try {
                 artist = spotifyManager.getArtist();
                 title = spotifyManager.getTitle();
             } catch (Exception e) {
-                clearLyrics();
-                currentTrack = "";
+                resetPlayback();
                 return;
             }
 
             if (artist == null || artist.isBlank()
                     || title == null || title.isBlank()) {
+                resetPlayback();
                 return;
             }
 
@@ -128,6 +140,13 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                 currentTrack = track;
 
                 System.out.println("SONG CHANGED: " + currentTrack);
+                try {
+                    byte[] imageBytes = spotifyManager.getArtBytes();
+                    HudRenderer.setArtwork(imageBytes);
+                } catch (Throwable e) {
+                    System.err.println("Spotify Lyrics: failed to retrieve album artwork");
+                    e.printStackTrace();
+                }
 
                 currentLine = null;
                 clearLyrics();
@@ -158,7 +177,6 @@ public class SpotifyLyricsClient implements ClientModInitializer {
             if (lyrics == null || lyrics.isEmpty()) {
                 return;
             }
-
 
             long position = spotifyManager.getPosition();
 
@@ -197,93 +215,97 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                                 + current.getText()
                 );
             }
-        })
-        ;}
-    private static void renderLyrics(
-            GuiGraphicsExtractor graphics,
-            DeltaTracker deltaTracker
-    ) {
+        });
+    }
+
+    private static KeyMapping createEditorKeyMapping() {
+        InputConstants.Type keyType;
+        try {
+            // Minecraft 26.3+ (SDL3)
+            keyType = InputConstants.Type.valueOf("KEYBOARD");
+        } catch (IllegalArgumentException e) {
+            // Minecraft 26.1 - 26.2 (GLFW)
+            keyType = InputConstants.Type.valueOf("KEYSYM");
+        }
+
+        int upKeyCode;
+        try {
+            upKeyCode = InputConstants.class.getField("KEY_UP").getInt(null);
+        } catch (ReflectiveOperationException e) {
+            upKeyCode = 265;
+        }
+
+        return new KeyMapping(
+                "Lyrics Editor HUD",
+                keyType,
+                upKeyCode,
+                KeyMapping.Category.MISC
+        );
+    }
+
+    private static void openEditorScreen(Minecraft client, Screen screen) {
+        try {
+            Minecraft.class.getMethod("setScreenAndShow", Screen.class).invoke(client, screen);
+        } catch (ReflectiveOperationException e) {
+            try {
+                Minecraft.class.getMethod("setScreen", Screen.class).invoke(client, screen);
+            } catch (ReflectiveOperationException ex) {
+                ex.printStackTrace();
+            }
+        }
+    }
+
+    private static void renderLyrics(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
 
+        if (LyricsEditorScreen.isAlbumArtOpen) {
+            HudRenderer.renderAlbumArt(graphics);
+        }
+
         int x = MARGIN;
-        int y = MARGIN;
+        int y = LyricsEditorScreen.isAlbumArtOpen && HudRenderer.hasArtwork
+                ? HudRenderer.getImageHeight() + 16
+                : 10;
+        if (LyricsEditorScreen.isLyricsOpen) {
+            if (!previousLyric.isEmpty()) {
+                graphics.text(
+                        minecraft.font,
+                        previousLyric,
+                        x,
+                        y,
+                        0x99FFFFFF,
+                        true
+                );
+            }
 
-        // Previous lyric
-        if (!previousLyric.isEmpty()) {
+            // Current lyric
             graphics.text(
                     minecraft.font,
-                    previousLyric,
+                    currentLyric,
                     x,
-                    y,
-                    0x99FFFFFF,
+                    y + LINE_SPACING,
+                    0xFFFFFFFF,
                     true
             );
-        }
 
-        // Current lyric
-        graphics.text(
-                minecraft.font,
-                currentLyric,
-                x,
-                y + LINE_SPACING,
-                0xFFFFFFFF,
-                true
-        );
-
-        // Next lyric
-        if (!nextLyric.isEmpty()) {
-            graphics.text(
-                    minecraft.font,
-                    nextLyric,
-                    x,
-                    y + LINE_SPACING * 2,
-                    0x99FFFFFF,
-                    true
-            );
+            // Next lyric
+            if (!nextLyric.isEmpty()) {
+                graphics.text(
+                        minecraft.font,
+                        nextLyric,
+                        x,
+                        y + LINE_SPACING * 2,
+                        0x99FFFFFF,
+                        true
+                );
+            }
         }
     }
 
-    // ===== Backend API =====
-
-    public static void setLyrics(
-            String previous,
-            String current,
-            String next
-    ) {
-        previousLyric = previous;
-        currentLyric = current;
-        nextLyric = next;
-    }
-    public static String getPreviousLyric() {
-        String previous =
-                currentIndex > 0
-                        ? lyrics.get(currentIndex - 1).getText()
-                        : "";
-        return previous;
-    }
-    public static String getCurrentLyric() {
-        String current =
-                currentIndex < lyrics.size()
-                        ? lyrics.get(currentIndex).getText()
-                        : "";
-
-        return current;
-    }
-    public static String getNextLyric() {
-        String next =
-                currentIndex < lyrics.size() - 1
-                        ? lyrics.get(currentIndex + 1).getText()
-                        : "";
-
-        return next;
-    }
-
-    public static void setCurrentLyric(String lyric) {
-        currentLyric = lyric;
-    }
-
-    public static void removeLyrics() {
-        clearLyrics();
+    public static void setLyrics(String previous, String current, String next) {
+        previousLyric = previous != null ? previous : "";
+        currentLyric = current != null ? current : "";
+        nextLyric = next != null ? next : "";
     }
 
     public static void clearLyrics() {
@@ -291,4 +313,30 @@ public class SpotifyLyricsClient implements ClientModInitializer {
         currentLyric = "";
         nextLyric = "";
     }
+
+    public static void removeLyrics() {
+        clearLyrics();
+    }
+
+    public static String getPreviousLyric() {
+        return previousLyric;
+    }
+
+    public static String getCurrentLyric() {
+        return currentLyric;
+    }
+
+    public static String getNextLyric() {
+        return SpotifyLyricsClient.nextLyric;
+    }
+    private static void resetPlayback() {
+        currentTrack = "";
+        currentLine = null;
+        lyrics = null;
+        currentIndex = -1;
+
+        clearLyrics();
+        HudRenderer.clearArtwork();
+    }
 }
+

@@ -127,4 +127,7 @@ public final class WindowsMusicManager extends MusicManager
         running = false;
         worker.interrupt();
     }
+    public byte[] getArtBytes() throws Throwable {
+        return WindowsMediaSession.open().getArtBytes();
+    }
 }
