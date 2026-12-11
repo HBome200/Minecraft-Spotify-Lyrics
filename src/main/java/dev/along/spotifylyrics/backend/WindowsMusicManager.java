@@ -10,6 +10,7 @@ public final class WindowsMusicManager extends MusicManager
     private volatile long duration;
     private volatile long position;
     private volatile boolean playing;
+    private volatile byte[] artBytes;
     public volatile String artURL = "";
 
     private volatile boolean running = true;
@@ -27,6 +28,7 @@ public final class WindowsMusicManager extends MusicManager
         // IMPORTANT: open, use, and close the session on this same thread.
         while (running) {
             try (WindowsMediaSession media = WindowsMediaSession.open()) {
+                String lastArtTrackKey = "";
                 while (running) {
                     try {
                         if (!media.refreshSession()) {
@@ -40,6 +42,22 @@ public final class WindowsMusicManager extends MusicManager
                         boolean newPlaying = media.isPlaying();
                         long newDuration = media.getDurationMs();
                         long newPosition = media.getPositionMs(newPlaying);
+                        String artTrackKey = newArtist + "\0" + newTitle + "\0" + newAlbum;
+
+                        if (!artTrackKey.equals(lastArtTrackKey)) {
+                            lastArtTrackKey = artTrackKey;
+                            artBytes = null;
+
+                            try {
+                                artBytes = media.getArtBytes();
+                                System.out.println("[Spotify Lyrics] Album artwork retrieved successfully.");
+                            } catch (Throwable e) {
+                                System.err.println(
+                                        "[Spotify Lyrics] Failed to retrieve album artwork: "
+                                                + e.getMessage()
+                                );
+                            }
+                        }
 
                         artist = newArtist;
                         title = newTitle;
@@ -128,6 +146,6 @@ public final class WindowsMusicManager extends MusicManager
         worker.interrupt();
     }
     public byte[] getArtBytes() throws Throwable {
-        return WindowsMediaSession.open().getArtBytes();
+        return artBytes;
     }
 }

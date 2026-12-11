@@ -58,6 +58,7 @@ public final class WindowsMediaSession implements AutoCloseable {
         roUninitialize = linker.downcallHandle(
                 combase.find("RoUninitialize").orElseThrow(),
                 FunctionDescriptor.ofVoid());
+
         createString = linker.downcallHandle(
                 combase.find("WindowsCreateString").orElseThrow(),
                 FunctionDescriptor.of(ValueLayout.JAVA_INT,
@@ -76,19 +77,22 @@ public final class WindowsMediaSession implements AutoCloseable {
 
         try {
             int initHr = (int) roInitialize.invokeExact(1);
+            System.out.println(
+                    "Spotify Lyrics: WinRT initialized; thread="
+                            + Thread.currentThread().getName()
+                            + ", initHr=0x"
+                            + Integer.toHexString(initHr)
+            );
+            // Retry using the single-threaded apartment.
+            if (initHr == 0x80010106) {
+                initHr = (int) roInitialize.invokeExact(0);
+            }
 
             if (initHr == 0 || initHr == 1) {
-                // S_OK or S_FALSE: this call acquired an initialization count.
                 winRtInitialized = true;
-            } else if (initHr == 0x80010106) {
-                // RPC_E_CHANGED_MODE: COM was initialized with another apartment model.
-                // Do not call RoUninitialize() for this failed initialization.
-                winRtInitialized = false;
             } else {
                 throw hresult("RoInitialize", initHr);
             }
-            if (initHr < 0) throw hresult("RoInitialize", initHr);
-            winRtInitialized = true;
 
             acquireFactory();
             acquireManagerAndSession();
