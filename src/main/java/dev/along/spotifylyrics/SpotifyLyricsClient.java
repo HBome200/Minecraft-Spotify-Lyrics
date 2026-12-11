@@ -43,6 +43,8 @@ public class SpotifyLyricsClient implements ClientModInitializer {
     private String osName;
     private static int currentIndex;
     private static KeyMapping openEditorKey;
+    private static long currentPosition = 0;
+    private static long currentDuration = 0;
     private boolean isLinux() {
         return osName.contains("linux")
                 || osName.contains("nix")
@@ -83,6 +85,12 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                         "spotifylyrics"
                 ),
                 SpotifyLyricsClient::renderLyrics
+
+        );
+        HudElementRegistry.attachElementAfter(
+                VanillaHudElements.CHAT,
+                Identifier.fromNamespaceAndPath(MOD_ID, "progress_bar"),
+                SpotifyLyricsClient::renderProgressBar
         );
 
         openEditorKey = KeyMappingHelper.registerKeyMapping(createEditorKeyMapping());
@@ -135,7 +143,8 @@ public class SpotifyLyricsClient implements ClientModInitializer {
             }
 
             String track = artist + " - " + title;
-
+            currentPosition = spotifyManager.getPosition();
+            currentDuration = spotifyManager.getDuration();
             if (!track.equals(currentTrack)) {
                 currentTrack = track;
 
@@ -149,6 +158,7 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                 }
 
                 currentLine = null;
+
                 clearLyrics();
 
                 try {
@@ -179,6 +189,7 @@ public class SpotifyLyricsClient implements ClientModInitializer {
             }
 
             long position = spotifyManager.getPosition();
+
 
             currentIndex =
                     lyricsManager.getCurrentLineIndex(lyrics, position);
@@ -255,17 +266,50 @@ public class SpotifyLyricsClient implements ClientModInitializer {
         }
     }
 
+
     private static void renderLyrics(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         Minecraft minecraft = Minecraft.getInstance();
+        int x = MARGIN;
+        int y = MARGIN;
 
-        if (LyricsEditorScreen.isAlbumArtOpen) {
-            HudRenderer.renderAlbumArt(graphics);
+        if (LyricsEditorScreen.isTrackTitleOpen) {
+            graphics.text(
+                    minecraft.font,
+                    spotifyManager.getTitle(),
+                    x,
+                    y,
+                    0xFFFFFFFF,
+                    true
+            );
+            y += 16;
         }
 
-        int x = MARGIN;
-        int y = LyricsEditorScreen.isAlbumArtOpen && HudRenderer.hasArtwork
-                ? HudRenderer.getImageHeight() + 16
-                : 10;
+        if (LyricsEditorScreen.isArtistOpen) {
+            graphics.text(
+                    minecraft.font,
+                    spotifyManager.getArtist(),
+                    x,
+                    y,
+                    0xFFFFFFFF,
+                    true
+            );
+            y += 16;
+        }
+
+        if (LyricsEditorScreen.isAlbumArtOpen) {
+            int offset = 0;
+
+            if (LyricsEditorScreen.isArtistOpen) {
+                offset += 16;
+            }
+            if (LyricsEditorScreen.isTrackTitleOpen) {
+                offset += 16;
+            }
+
+            HudRenderer.renderAlbumArt(graphics, offset);
+            y += HudRenderer.getImageHeight() + 8;
+        }
+
         if (LyricsEditorScreen.isLyricsOpen) {
             if (!previousLyric.isEmpty()) {
                 graphics.text(
@@ -278,7 +322,6 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                 );
             }
 
-            // Current lyric
             graphics.text(
                     minecraft.font,
                     currentLyric,
@@ -288,7 +331,6 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                     true
             );
 
-            // Next lyric
             if (!nextLyric.isEmpty()) {
                 graphics.text(
                         minecraft.font,
@@ -300,6 +342,28 @@ public class SpotifyLyricsClient implements ClientModInitializer {
                 );
             }
         }
+    }
+
+    private static void renderProgressBar(
+            GuiGraphicsExtractor graphics,
+            DeltaTracker deltaTracker
+    ) {
+        if (!LyricsEditorScreen.isProgressBarOpen) {
+            return;
+        }
+        int offset = 0;
+        if(LyricsEditorScreen.isTrackTitleOpen) { offset += 16; }
+        if(LyricsEditorScreen.isArtistOpen) {offset += 16; }
+        if(LyricsEditorScreen.isAlbumArtOpen) {offset += HudRenderer.getImageHeight() + 8; }
+        offset += 8;
+
+        HudRenderer.renderProgressBar(
+                graphics,
+                MARGIN,
+                offset,
+                currentPosition,
+                currentDuration
+        );
     }
 
     public static void setLyrics(String previous, String current, String next) {

@@ -64,7 +64,7 @@ public class HudRenderer {
         }
 
     }
-    public static void renderAlbumArt(GuiGraphicsExtractor graphics) {
+    public static void renderAlbumArt(GuiGraphicsExtractor graphics, int yOffset) {
         if (!hasArtwork) {
             return;
         }
@@ -74,16 +74,54 @@ public class HudRenderer {
         graphics.blit(
                 ARTWORK_ID,
                 10,
-                10,
+                10 + yOffset,
                 10 + imageWidth,
-                10 + imageHeight,
+                10 + yOffset + imageHeight,
                 0.0F,
                 1.0F,
                 0.0F,
                 1.0F
         );
     }
+    public static void renderProgressBar(
+            GuiGraphicsExtractor graphics,
+            int x,
+            int y,
+            long position,
+            long duration
+    ) {
+        if (duration <= 0) {
+            return;
+        }
 
+
+        int width = imageWidth;
+        int height = 4;
+
+        float progress = (float) position / (duration * 1000.0f);
+        progress = Math.clamp(progress, 0.0f, 1.0f);
+
+        int filledWidth = Math.round(width * progress);
+        /*System.out.println(
+                "Position: " + position +
+                        " | Duration: " + duration +
+                        " | Progress: " + progress +
+                        " | Filled width: " + filledWidth
+        );*/
+        // Background
+        graphics.fill(
+                x, y,
+                x + width, y + height,
+                0xFF555555
+        );
+
+        // Progress
+        graphics.fill(
+                x, y,
+                x + filledWidth, y + height,
+                0xFF1DB954
+        );
+    }
     public static void clearArtwork() {
         if (hasArtwork) {
             Minecraft.getInstance()
@@ -97,7 +135,7 @@ public class HudRenderer {
     public static int getImageHeight() {
         return imageHeight;
     }
-
+    //Functions for future update with resizing
     public static void setImageHeight(int imageHeight) {
         HudRenderer.imageHeight = imageHeight;
     }
